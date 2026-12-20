@@ -2,8 +2,34 @@ use serde::Deserialize;
 
 const BASE_URL: &str = "https://api.maxplus-ai.cc/v1";
 
+#[derive(Debug, thiserror::Error)]
+pub enum ApiError {
+    #[error("Invalid key: authentication failed")]
+    Unauthorized,
+    #[error("Server error ({0}): try again later")]
+    ServerError(u16),
+    #[error("Network error: cannot connect to api.maxplus-ai.cc")]
+    NetworkError(String),
+    #[error("Request timed out — check your connection")]
+    Timeout,
+}
+
+impl From<reqwest::Error> for ApiError {
+    fn from(e: reqwest::Error) -> Self {
+        if e.is_timeout() {
+            ApiError::Timeout
+        } else if e.is_connect() || e.is_request() || e.is_decode() {
+            ApiError::NetworkError(e.to_string())
+        } else {
+            ApiError::NetworkError(e.to_string())
+        }
+    }
+}
+
 fn client(api_key: &str) -> reqwest::Client {
     reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .connect_timeout(std::time::Duration::from_secs(10))
         .default_headers({
             let mut h = reqwest::header::HeaderMap::new();
             let auth = format!("Bearer {api_key}");
@@ -69,24 +95,42 @@ pub struct Model {
     pub display_name: String,
 }
 
-pub async fn fetch_me(api_key: &str) -> anyhow::Result<Me> {
+pub async fn fetch_me(api_key: &str) -> Result<Me, ApiError> {
     let resp = client(api_key)
         .get(format!("{BASE_URL}/me"))
         .send()
-        .await?;
-    if !resp.status().is_success() {
-        anyhow::bail!("GET /me failed: {}", resp.status());
+        .await
+        .map_err(ApiError::from)?;
+    let status = resp.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(ApiError::Unauthorized);
     }
-    Ok(resp.json::<Me>().await?)
+    if status.is_server_error() {
+        return Err(ApiError::ServerError(status.as_u16()));
+    }
+    if !status.is_success() {
+        return Err(ApiError::NetworkError(format!("GET /me failed: {status}")));
+    }
+    resp.json::<Me>().await.map_err(ApiError::from)
 }
 
-pub async fn fetch_models(api_key: &str) -> anyhow::Result<ModelsResponse> {
+pub async fn fetch_models(api_key: &str) -> Result<ModelsResponse, ApiError> {
     let resp = client(api_key)
         .get(format!("{BASE_URL}/models"))
         .send()
-        .await?;
-    if !resp.status().is_success() {
-        anyhow::bail!("GET /models failed: {}", resp.status());
+        .await
+        .map_err(ApiError::from)?;
+    let status = resp.status();
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        return Err(ApiError::Unauthorized);
     }
-    Ok(resp.json::<ModelsResponse>().await?)
+    if status.is_server_error() {
+        return Err(ApiError::ServerError(status.as_u16()));
+    }
+    if !status.is_success() {
+        return Err(ApiError::NetworkError(format!(
+            "GET /models failed: {status}"
+        )));
+    }
+    resp.json::<ModelsResponse>().await.map_err(ApiError::from)
 }

@@ -20,7 +20,7 @@ fn main() -> Result<()> {
     if let Some(key) = &cfg.api_key {
         match rt.block_on(api::fetch_me(key)) {
             Ok(me) => app.me = Some(me),
-            Err(e) => app.error = Some(format!("Error: {e}")),
+            Err(e) => app.error = Some(e.to_string()),
         }
     }
 
@@ -45,7 +45,7 @@ fn main() -> Result<()> {
                         app.screen = AppScreen::Credit;
                     }
                     Err(e) => {
-                        app.error = Some(format!("Invalid key: {e}"));
+                        app.error = Some(e.to_string());
                     }
                 }
             }
@@ -57,7 +57,7 @@ fn main() -> Result<()> {
                             app.screen = AppScreen::Models;
                         }
                         Err(e) => {
-                            app.error = Some(format!("Error: {e}"));
+                            app.error = Some(e.to_string());
                         }
                     }
                 }
@@ -117,7 +117,7 @@ fn main() -> Result<()> {
                             app.me = Some(me);
                         }
                         Err(e) => {
-                            app.error = Some(format!("Refresh failed: {e}"));
+                            app.error = Some(e.to_string());
                         }
                     }
                 }
