@@ -63,6 +63,9 @@ pub struct User {
 pub struct DailyFreeCredit {
     #[serde(default)]
     pub remaining_usd: Option<f64>,
+    /// ISO 8601 timestamp when the daily free credit resets (e.g. "2024-01-15T00:00:00Z").
+    #[serde(default)]
+    pub reset_at: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -42,8 +42,8 @@
 ### Phase 3 — UX Improvements
 - [x] ปุ่ม **F5** refresh credit ที่ Credit screen โดยไม่ต้องออกและเข้าใหม่
 - [x] แสดง progress spinner ระหว่าง API loading (แทน "Loading…" text)
-- [ ] Responsive layout — ปรับ panel ตาม terminal width/height
-- [ ] แสดง daily free credit reset time ใน Credit screen
+- [x] Responsive layout — ปรับ panel ตาม terminal width/height
+- [x] แสดง daily free credit reset time ใน Credit screen
 
 ### Phase 3 — Key Management
 - [x] เปลี่ยน API key (ลบของเก่า, ใส่ใหม่) จากใน app — กด **r** ที่ Credit screen

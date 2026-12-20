@@ -224,11 +224,10 @@ fn draw_setup(frame: &mut Frame, app: &App) {
         .style(Style::default().fg(Color::DarkGray));
     frame.render_widget(hint, chunks[3]);
 
-    // position cursor
-    frame.set_cursor_position((
-        chunks[2].x + 1 + app.input.len() as u16,
-        chunks[2].y + 1,
-    ));
+    // Clamp cursor so it stays within the input box even on narrow terminals.
+    let max_cursor_x = chunks[2].x + chunks[2].width.saturating_sub(2);
+    let cursor_x = (chunks[2].x + 1 + app.input.len() as u16).min(max_cursor_x);
+    frame.set_cursor_position((cursor_x, chunks[2].y + 1));
 
     if let Some(err) = &app.error {
         let err_widget = Paragraph::new(err.as_str()).style(Style::default().fg(Color::Red));
@@ -281,15 +280,25 @@ fn draw_credit(frame: &mut Frame, app: &App) {
     let me = app.me.as_ref().unwrap();
     let daily = me.daily_free_credit.as_ref();
 
-    // Split content area into two columns: Account (left) | Key + Usage (right).
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .spacing(1)
-        .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
-        .split(outer[0]);
+    // Format the reset time: trim seconds and timezone suffix for brevity.
+    // e.g. "2024-01-15T08:00:00Z" → "2024-01-15 08:00 UTC"
+    let reset_display = daily
+        .and_then(|d| d.reset_at.as_deref())
+        .map(|s| {
+            // Replace 'T' separator and strip trailing seconds/Z for compactness.
+            let s = s.replace('T', " ");
+            // Strip trailing ":00Z", ":00+00:00", ".000Z" etc.
+            let s = if let Some(pos) = s.rfind(':') {
+                // Keep only up to minutes: "2024-01-15 08:00"
+                s[..pos].to_string()
+            } else {
+                s
+            };
+            format!("{} UTC", s)
+        });
 
-    // ── Left column: Account ────────────────────────────────────────────────
-    let account_lines = vec![
+    // ── Account lines (shared for both layouts) ──────────────────────────────
+    let mut account_lines = vec![
         Line::from(vec![
             Span::styled("Name    ", Style::default().fg(Color::DarkGray)),
             Span::styled(
@@ -322,15 +331,14 @@ fn draw_credit(frame: &mut Frame, app: &App) {
             ),
         ]),
     ];
-    let account_block = Paragraph::new(account_lines).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .title(" Account ")
-            .border_style(Style::default().fg(Color::Cyan)),
-    );
-    frame.render_widget(account_block, cols[0]);
+    if let Some(reset) = &reset_display {
+        account_lines.push(Line::from(vec![
+            Span::styled("Reset   ", Style::default().fg(Color::DarkGray)),
+            Span::styled(reset.as_str(), Style::default().fg(Color::DarkGray)),
+        ]));
+    }
 
-    // ── Right column: Key info ───────────────────────────────────────────────
+    // ── Key info lines ────────────────────────────────────────────────────────
     let active_color = if me.key.active { Color::Green } else { Color::Red };
     let key_lines = vec![
         Line::from(vec![
@@ -374,13 +382,54 @@ fn draw_credit(frame: &mut Frame, app: &App) {
             ),
         ]),
     ];
-    let key_block = Paragraph::new(key_lines).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .title(" API Key ")
-            .border_style(Style::default().fg(Color::Yellow)),
-    );
-    frame.render_widget(key_block, cols[1]);
+
+    // Responsive: use side-by-side columns when wide enough, stack vertically when narrow.
+    if outer[0].width >= 80 {
+        let cols = Layout::default()
+            .direction(Direction::Horizontal)
+            .spacing(1)
+            .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
+            .split(outer[0]);
+
+        let account_block = Paragraph::new(account_lines).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Account ")
+                .border_style(Style::default().fg(Color::Cyan)),
+        );
+        frame.render_widget(account_block, cols[0]);
+
+        let key_block = Paragraph::new(key_lines).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" API Key ")
+                .border_style(Style::default().fg(Color::Yellow)),
+        );
+        frame.render_widget(key_block, cols[1]);
+    } else {
+        // Narrow terminal: stack Account on top, Key info below.
+        let rows = Layout::default()
+            .direction(Direction::Vertical)
+            .spacing(1)
+            .constraints([Constraint::Length(10), Constraint::Min(0)])
+            .split(outer[0]);
+
+        let account_block = Paragraph::new(account_lines).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Account ")
+                .border_style(Style::default().fg(Color::Cyan)),
+        );
+        frame.render_widget(account_block, rows[0]);
+
+        let key_block = Paragraph::new(key_lines).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" API Key ")
+                .border_style(Style::default().fg(Color::Yellow)),
+        );
+        frame.render_widget(key_block, rows[1]);
+    }
 }
 
 fn draw_models(frame: &mut Frame, app: &App) {
