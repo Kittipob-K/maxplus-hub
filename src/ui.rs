@@ -315,7 +315,7 @@ fn draw_credit(frame: &mut Frame, app: &App) {
         let limit = me.key.limit_usd.filter(|&l| l > 0.0);
         used.zip(limit).map(|(u, l)| (u / l).clamp(0.0, 1.0))
     };
-    let gauge_height: u16 = if usage_ratio.is_some() { 4 } else { 0 };
+    let gauge_height: u16 = if usage_ratio.is_some() { 1 } else { 0 };
 
     let right = Layout::default()
         .direction(Direction::Vertical)
@@ -351,6 +351,20 @@ fn draw_credit(frame: &mut Frame, app: &App) {
                 Style::default().fg(active_color),
             ),
         ]),
+        Line::from(vec![
+            Span::styled("Used    ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                format!(
+                    "${:.4} / {}",
+                    me.key.limit_used_usd.unwrap_or(0.0),
+                    me.key
+                        .limit_usd
+                        .map(|v| format!("${:.2}", v))
+                        .unwrap_or_else(|| "∞".into()),
+                ),
+                Style::default().fg(Color::White),
+            ),
+        ]),
     ];
     let key_block = Paragraph::new(key_lines).block(
         Block::default()
@@ -360,7 +374,7 @@ fn draw_credit(frame: &mut Frame, app: &App) {
     );
     frame.render_widget(key_block, right[0]);
 
-    // Usage gauge (only when limit is known).
+    // Usage gauge — single line, no border; numbers live in the Key panel.
     if let Some(ratio) = usage_ratio {
         let pct = (ratio * 100.0).round() as u16;
         let gauge_color = if ratio < 0.6 {
@@ -370,33 +384,12 @@ fn draw_credit(frame: &mut Frame, app: &App) {
         } else {
             Color::Red
         };
-        let title = format!(
-            " Usage — ${:.4} / {} ({:.0}%) ",
-            me.key.limit_used_usd.unwrap_or(0.0),
-            me.key
-                .limit_usd
-                .map(|v| format!("${:.2}", v))
-                .unwrap_or_else(|| "∞".into()),
-            ratio * 100.0,
-        );
         let gauge = ratatui::widgets::Gauge::default()
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .title(Span::styled(
-                        title,
-                        Style::default().fg(gauge_color).add_modifier(Modifier::BOLD),
-                    ))
-                    .border_style(Style::default().fg(gauge_color)),
-            )
             .gauge_style(Style::default().fg(gauge_color).bg(Color::DarkGray))
             .percent(pct)
             .label(Span::styled(
                 format!("{:.0}%", ratio * 100.0),
-                Style::default()
-                    .fg(Color::Black)
-                    .bg(gauge_color)
-                    .add_modifier(Modifier::BOLD),
+                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
             ));
         frame.render_widget(gauge, right[1]);
     }
