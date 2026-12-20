@@ -11,17 +11,47 @@ TUI (Terminal User Interface) สำหรับจัดการ API key แ�
 
 ## ติดตั้งและรัน
 
+### วิธีที่ 1 — Install เป็น global command (แนะนำ)
+
+ติดตั้งครั้งเดียว แล้วเรียก `maxplus-hub` ได้จาก terminal ทุกที่:
+
+```bash
+git clone <repo>
+cd maxplus-hub
+cargo install --path .
+```
+
+จากนั้นรันได้เลยจากทุก directory:
+
+```bash
+maxplus-hub
+```
+
+> **หมายเหตุ:** `~/.cargo/bin` ต้องอยู่ใน `$PATH` — Rust จะตั้งค่าให้อัตโนมัติเมื่อติดตั้งผ่าน [rustup](https://rustup.rs) ถ้าพิมพ์แล้วไม่เจอ command ให้รัน `source ~/.cargo/env` หรือเปิด terminal ใหม่
+
+### วิธีที่ 2 — รันจาก project directory
+
 ```bash
 git clone <repo>
 cd maxplus-hub
 cargo run
 ```
 
-หรือ build release:
+หรือ build release แล้วรัน binary โดยตรง:
 
 ```bash
 cargo build --release
 ./target/release/maxplus-hub
+```
+
+### อัปเดต
+
+เมื่อ pull code ใหม่แล้วต้องการอัปเดต binary:
+
+```bash
+cd maxplus-hub
+git pull
+cargo install --path .
 ```
 
 ## การใช้งาน
