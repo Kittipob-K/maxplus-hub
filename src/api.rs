@@ -96,6 +96,28 @@ pub struct Model {
 }
 
 pub async fn fetch_me(api_key: &str) -> Result<Me, ApiError> {
+    let mut res = fetch_me_once(api_key).await;
+    if matches!(
+        res,
+        Err(ApiError::Timeout) | Err(ApiError::ServerError(_))
+    ) {
+        res = fetch_me_once(api_key).await;
+    }
+    res
+}
+
+pub async fn fetch_models(api_key: &str) -> Result<ModelsResponse, ApiError> {
+    let mut res = fetch_models_once(api_key).await;
+    if matches!(
+        res,
+        Err(ApiError::Timeout) | Err(ApiError::ServerError(_))
+    ) {
+        res = fetch_models_once(api_key).await;
+    }
+    res
+}
+
+async fn fetch_me_once(api_key: &str) -> Result<Me, ApiError> {
     let resp = client(api_key)
         .get(format!("{BASE_URL}/me"))
         .send()
@@ -114,7 +136,7 @@ pub async fn fetch_me(api_key: &str) -> Result<Me, ApiError> {
     resp.json::<Me>().await.map_err(ApiError::from)
 }
 
-pub async fn fetch_models(api_key: &str) -> Result<ModelsResponse, ApiError> {
+async fn fetch_models_once(api_key: &str) -> Result<ModelsResponse, ApiError> {
     let resp = client(api_key)
         .get(format!("{BASE_URL}/models"))
         .send()
