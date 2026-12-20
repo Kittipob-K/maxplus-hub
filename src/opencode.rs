@@ -103,14 +103,13 @@ fn launch_cli(cwd: &Path, api_key: &str) -> Result<()> {
 #[cfg(target_os = "macos")]
 fn launch_desktop(cwd: &Path) -> Result<()> {
     std::process::Command::new("open")
-        .args(["-a", "OpenCode Desktop"])
+        .args(["-a", "OpenCode"])
         .arg(cwd)
         .spawn()
         .map_err(|e| {
             anyhow::anyhow!(
-                "Failed to launch OpenCode Desktop: {e}\n\n\
-                 Is it installed?  Run:  brew install --cask opencode-desktop\n\
-                 Note: set MAXPLUS_API_KEY in your login shell so the Desktop app can read it."
+                "Failed to launch OpenCode: {e}\n\n\
+                 Is it installed?  Run:  brew install --cask opencode-desktop"
             )
         })?;
     Ok(())
