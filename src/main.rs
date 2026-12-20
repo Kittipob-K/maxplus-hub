@@ -7,8 +7,33 @@ use anyhow::Result;
 use tokio::runtime::Runtime;
 use ui::{App, AppScreen, UiEvent};
 
+/// Result of a background API task, delivered over a channel.
+enum TaskResult {
+    Me(Result<api::Me, api::ApiError>),
+    Models(Result<api::ModelsResponse, api::ApiError>),
+}
+
+/// Spawn `fetch_me` on the runtime; the result arrives later via `tx`.
+/// `pending_key` is Some when the fetch validates a newly entered key.
+fn spawn_fetch_me(rt: &Runtime, tx: &std::sync::mpsc::Sender<TaskResult>, key: String) {
+    let tx = tx.clone();
+    rt.spawn(async move {
+        let res = api::fetch_me(&key).await;
+        let _ = tx.send(TaskResult::Me(res));
+    });
+}
+
+fn spawn_fetch_models(rt: &Runtime, tx: &std::sync::mpsc::Sender<TaskResult>, key: String) {
+    let tx = tx.clone();
+    rt.spawn(async move {
+        let res = api::fetch_models(&key).await;
+        let _ = tx.send(TaskResult::Models(res));
+    });
+}
+
 fn main() -> Result<()> {
     let rt = Runtime::new()?;
+    let (tx, rx) = std::sync::mpsc::channel::<TaskResult>();
 
     let mut cfg = config::load();
     let has_key = cfg.api_key.is_some();
@@ -16,16 +41,52 @@ fn main() -> Result<()> {
     let mut terminal = ratatui::init();
     let mut app = App::new(has_key, &cfg.recent_models);
 
-    // If we already have a key, fetch credit immediately
-    if let Some(key) = &cfg.api_key {
-        match rt.block_on(api::fetch_me(key)) {
-            Ok(me) => app.me = Some(me),
-            Err(e) => app.error = Some(e.to_string()),
-        }
+    // Key present but credit not loaded yet — fetch in the background so the
+    // spinner animates instead of freezing the terminal.
+    let mut pending_key: Option<String> = None;
+    if let Some(key) = cfg.api_key.clone() {
+        app.loading = true;
+        spawn_fetch_me(&rt, &tx, key);
     }
 
     loop {
         terminal.draw(|f| ui::draw(f, &app))?;
+
+        // Apply any finished background task before handling new input.
+        while let Ok(result) = rx.try_recv() {
+            match result {
+                TaskResult::Me(res) => {
+                    app.loading = false;
+                    match res {
+                        Ok(me) => {
+                            if let Some(key) = pending_key.take() {
+                                cfg.api_key = Some(key);
+                                config::save(&cfg)?;
+                                app.screen = AppScreen::Credit;
+                            }
+                            app.me = Some(me);
+                            app.error = None;
+                        }
+                        Err(e) => {
+                            pending_key.take();
+                            app.error = Some(e.to_string());
+                        }
+                    }
+                }
+                TaskResult::Models(res) => {
+                    app.loading = false;
+                    match res {
+                        Ok(resp) => {
+                            app.set_models(resp.data, &cfg.recent_models);
+                            app.screen = AppScreen::Models;
+                        }
+                        Err(e) => {
+                            app.error = Some(e.to_string());
+                        }
+                    }
+                }
+            }
+        }
 
         match ui::handle_input(&app) {
             UiEvent::TypeChar(c) => {
@@ -38,36 +99,13 @@ fn main() -> Result<()> {
             UiEvent::SaveKey(key) => {
                 app.error = None;
                 app.loading = true;
-                terminal.draw(|f| ui::draw(f, &app))?;
-                let result = rt.block_on(api::fetch_me(&key));
-                app.loading = false;
-                match result {
-                    Ok(me) => {
-                        cfg.api_key = Some(key.clone());
-                        config::save(&cfg)?;
-                        app.me = Some(me);
-                        app.screen = AppScreen::Credit;
-                    }
-                    Err(e) => {
-                        app.error = Some(e.to_string());
-                    }
-                }
+                pending_key = Some(key.clone());
+                spawn_fetch_me(&rt, &tx, key);
             }
             UiEvent::LoadModels => {
                 if let Some(key) = cfg.api_key.clone() {
                     app.loading = true;
-                    terminal.draw(|f| ui::draw(f, &app))?;
-                    let result = rt.block_on(api::fetch_models(&key));
-                    app.loading = false;
-                    match result {
-                        Ok(resp) => {
-                            app.set_models(resp.data, &cfg.recent_models);
-                            app.screen = AppScreen::Models;
-                        }
-                        Err(e) => {
-                            app.error = Some(e.to_string());
-                        }
-                    }
+                    spawn_fetch_models(&rt, &tx, key);
                 }
             }
             UiEvent::FilterType(c) => {
@@ -118,16 +156,9 @@ fn main() -> Result<()> {
                 app.reset_to_setup();
             }
             UiEvent::RefreshCredit => {
-                if let Some(key) = &cfg.api_key {
-                    app.error = None;
-                    match rt.block_on(api::fetch_me(key)) {
-                        Ok(me) => {
-                            app.me = Some(me);
-                        }
-                        Err(e) => {
-                            app.error = Some(e.to_string());
-                        }
-                    }
+                // No spinner on F5: loading stays false and old data stays visible.
+                if let Some(key) = cfg.api_key.clone() {
+                    spawn_fetch_me(&rt, &tx, key);
                 }
             }
             UiEvent::LaunchCli => {
@@ -166,6 +197,7 @@ fn perform_launch(app: &mut App, cfg: &config::Config, target: opencode::LaunchT
             return;
         }
     };
+
     let display = app.selected_model_name.clone().unwrap_or_default();
 
     let cwd = match std::env::current_dir() {
