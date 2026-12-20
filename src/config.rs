@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Serialize, Deserialize, Default)]
 pub struct Config {
     pub api_key: Option<String>,
+    pub selected_model: Option<String>,
 }
 
 pub fn config_dir() -> PathBuf {
