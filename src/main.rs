@@ -1,5 +1,6 @@
 mod api;
 mod config;
+mod opencode;
 mod ui;
 
 use anyhow::Result;
@@ -78,9 +79,19 @@ fn main() -> Result<()> {
                     app.list_state.select(Some((i + 1).min(len - 1)));
                 }
             }
-            UiEvent::SelectModel(id) => {
+            UiEvent::SelectModel(id, display) => {
+                cfg.selected_model = Some(id.clone());
+                config::save(&cfg)?;
                 app.selected_model = Some(id);
+                app.selected_model_name = Some(display);
+                app.error = None;
                 app.screen = AppScreen::Confirm;
+            }
+            UiEvent::LaunchCli => {
+                perform_launch(&mut app, &cfg, opencode::LaunchTarget::Cli);
+            }
+            UiEvent::LaunchDesktop => {
+                perform_launch(&mut app, &cfg, opencode::LaunchTarget::Desktop);
             }
             UiEvent::Quit => break,
             UiEvent::None => {}
@@ -89,4 +100,47 @@ fn main() -> Result<()> {
 
     ratatui::restore();
     Ok(())
+}
+
+/// Write the OpenCode project config and spawn the requested target.
+/// On success: restores the terminal and exits the process.
+/// On error: sets app.error so the Confirm screen shows it; returns without exiting.
+fn perform_launch(app: &mut App, cfg: &config::Config, target: opencode::LaunchTarget) {
+    let id = match cfg.selected_model.clone() {
+        Some(v) => v,
+        None => {
+            app.error = Some("No model selected".into());
+            return;
+        }
+    };
+    let key = match cfg.api_key.clone() {
+        Some(v) => v,
+        None => {
+            app.error = Some("No API key configured".into());
+            return;
+        }
+    };
+    let display = app.selected_model_name.clone().unwrap_or_default();
+
+    let cwd = match std::env::current_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            app.error = Some(format!("Cannot determine working directory: {e}"));
+            return;
+        }
+    };
+
+    if let Err(e) = opencode::write_project_config(&cwd, &id, &display) {
+        app.error = Some(format!("Config write failed: {e}"));
+        return;
+    }
+
+    ratatui::restore();
+
+    if let Err(e) = opencode::launch(&target, &cwd, &key) {
+        eprintln!("Launch error: {e}");
+        std::process::exit(1);
+    }
+
+    std::process::exit(0);
 }
