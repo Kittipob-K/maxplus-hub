@@ -17,7 +17,7 @@
 
 ### UI Screens (`src/ui.rs`)
 - [x] **SetupKey screen** — input field พิมพ์ API key, แสดง error inline
-- [x] **Credit screen** — summary card: user, credit_usd, daily free remaining, key name/preview, limit_used_usd / limit_usd (daily), pool, active status; **r** = reset key กลับไป Setup screen
+- [x] **Credit screen** — summary card: user, credit_usd, daily free remaining, key name/preview, limit_used_usd / limit_usd (daily), pool, active status; usage `Gauge` progress bar (สีเขียว/เหลือง/แดงตามสัดส่วน used/limit, ซ่อนเมื่อ limit เป็น ∞); **r** = reset key กลับไป Setup screen
 - [x] **Models screen** — scrollable list พร้อม highlight, navigate ด้วย j/k/arrows; **/** = filter bar กรองตาม id/display name (case-insensitive); recent models (สูงสุด 5) แสดงบนสุดพร้อม **★** marker
 - [x] **Launch screen (Confirm)** — แสดง model ที่เลือก; **c** = CLI TUI, **d** = Desktop app, **q** = quit without launching; แสดง error inline
 

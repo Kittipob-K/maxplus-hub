@@ -228,10 +228,24 @@ fn draw_setup(frame: &mut Frame, app: &App) {
 
 fn draw_credit(frame: &mut Frame, app: &App) {
     let area = frame.area();
+
+    // Determine if we should show a usage gauge (requires both used and limit).
+    let usage_ratio: Option<f64> = app.me.as_ref().and_then(|me| {
+        let used = me.key.limit_used_usd?;
+        let limit = me.key.limit_usd.filter(|&l| l > 0.0)?;
+        Some((used / limit).clamp(0.0, 1.0))
+    });
+
+    let gauge_height: u16 = if usage_ratio.is_some() { 3 } else { 0 };
+
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .margin(2)
-        .constraints([Constraint::Min(0), Constraint::Length(1)])
+        .constraints([
+            Constraint::Min(0),           // info paragraph
+            Constraint::Length(gauge_height), // usage gauge (may be 0)
+            Constraint::Length(1),        // hint bar
+        ])
         .split(area);
 
     let lines = if let Some(me) = &app.me {
@@ -322,9 +336,44 @@ fn draw_credit(frame: &mut Frame, app: &App) {
     );
     frame.render_widget(block, chunks[0]);
 
+    // Usage gauge — only rendered when limit_usd is known.
+    if let Some(ratio) = usage_ratio {
+        let pct = (ratio * 100.0).round() as u16;
+        let gauge_color = if ratio < 0.6 {
+            Color::Green
+        } else if ratio < 0.85 {
+            Color::Yellow
+        } else {
+            Color::Red
+        };
+        let me = app.me.as_ref().unwrap();
+        let used_str = format!(
+            "${:.4} / {} used",
+            me.key.limit_used_usd.unwrap_or(0.0),
+            me.key
+                .limit_usd
+                .map(|v| format!("${:.2}", v))
+                .unwrap_or_else(|| "∞".into()),
+        );
+        let gauge = ratatui::widgets::Gauge::default()
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .title(format!(
+                        "Usage ({}) — {}",
+                        me.key.limit_period.as_deref().unwrap_or("period"),
+                        used_str,
+                    ))
+                    .border_style(Style::default().fg(gauge_color)),
+            )
+            .gauge_style(Style::default().fg(gauge_color).bg(Color::DarkGray))
+            .percent(pct);
+        frame.render_widget(gauge, chunks[1]);
+    }
+
     let hint = Paragraph::new("  Enter: view models  |  r: change key  |  q: quit")
         .style(Style::default().fg(Color::DarkGray));
-    frame.render_widget(hint, chunks[1]);
+    frame.render_widget(hint, chunks[2]);
 }
 
 fn draw_models(frame: &mut Frame, app: &App) {

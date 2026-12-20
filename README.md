@@ -36,6 +36,7 @@ cargo build --release
 
 ### 2. Credit Info
 - แสดงข้อมูล: user, credit รวม, daily free credit, key name/preview, used/limit (รายวัน), pool, สถานะ active
+- แสดง **Usage progress bar** ใต้บรรทัด Used / Limit (สีเขียว → เหลือง → แดง ตามสัดส่วน; ซ่อนถ้า limit เป็น ∞)
 - กด **Enter** เพื่อดู model list
 - กด **r** เพื่อเปลี่ยน API key (ล้าง key ปัจจุบันแล้วกลับไป Setup screen)
 - กด **q** หรือ **Esc** เพื่อออก
