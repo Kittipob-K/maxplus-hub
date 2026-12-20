@@ -309,20 +309,7 @@ fn draw_credit(frame: &mut Frame, app: &App) {
     );
     frame.render_widget(account_block, cols[0]);
 
-    // ── Right column: Key info (top) + Usage gauge (bottom) ─────────────────
-    let usage_ratio: Option<f64> = {
-        let used = me.key.limit_used_usd;
-        let limit = me.key.limit_usd.filter(|&l| l > 0.0);
-        used.zip(limit).map(|(u, l)| (u / l).clamp(0.0, 1.0))
-    };
-    let gauge_height: u16 = if usage_ratio.is_some() { 1 } else { 0 };
-
-    let right = Layout::default()
-        .direction(Direction::Vertical)
-        .spacing(1)
-        .constraints([Constraint::Min(0), Constraint::Length(gauge_height)])
-        .split(cols[1]);
-
+    // ── Right column: Key info ───────────────────────────────────────────────
     let active_color = if me.key.active { Color::Green } else { Color::Red };
     let key_lines = vec![
         Line::from(vec![
@@ -372,27 +359,7 @@ fn draw_credit(frame: &mut Frame, app: &App) {
             .title(" API Key ")
             .border_style(Style::default().fg(Color::Yellow)),
     );
-    frame.render_widget(key_block, right[0]);
-
-    // Usage gauge — single line, no border; numbers live in the Key panel.
-    if let Some(ratio) = usage_ratio {
-        let pct = (ratio * 100.0).round() as u16;
-        let gauge_color = if ratio < 0.6 {
-            Color::Green
-        } else if ratio < 0.85 {
-            Color::Yellow
-        } else {
-            Color::Red
-        };
-        let gauge = ratatui::widgets::Gauge::default()
-            .gauge_style(Style::default().fg(gauge_color).bg(Color::DarkGray))
-            .percent(pct)
-            .label(Span::styled(
-                format!("{:.0}%", ratio * 100.0),
-                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
-            ));
-        frame.render_widget(gauge, right[1]);
-    }
+    frame.render_widget(key_block, cols[1]);
 }
 
 fn draw_models(frame: &mut Frame, app: &App) {
