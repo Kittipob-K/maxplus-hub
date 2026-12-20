@@ -13,7 +13,9 @@
 - [x] สร้าง `reqwest::Client` พร้อม Bearer auth header (sensitive)
 - [x] `fetch_me(api_key)` — GET `/v1/me` → struct `Me` (user, credit, daily free, key info)
 - [x] `fetch_models(api_key)` — GET `/v1/models` → `Vec<Model>`
-- [x] Error handling เมื่อ HTTP status ไม่ใช่ 2xx
+- [x] `ApiError` enum: `Unauthorized`, `ServerError(u16)`, `NetworkError`, `Timeout` พร้อม user-facing messages
+- [x] Silent retry once สำหรับ Timeout / 5xx; Unauthorized / NetworkError fail ทันที
+- [x] Request timeout 15s, connect timeout 10s
 
 ### UI Screens (`src/ui.rs`)
 - [x] **SetupKey screen** — input field พิมพ์ API key, แสดง error inline
@@ -39,7 +41,7 @@
 
 ### Phase 3 — UX Improvements
 - [x] ปุ่ม **F5** refresh credit ที่ Credit screen โดยไม่ต้องออกและเข้าใหม่
-- [ ] แสดง progress spinner ระหว่าง API loading (แทน "Loading…" text)
+- [x] แสดง progress spinner ระหว่าง API loading (แทน "Loading…" text)
 - [ ] Responsive layout — ปรับ panel ตาม terminal width/height
 - [ ] แสดง daily free credit reset time ใน Credit screen
 
@@ -49,8 +51,9 @@
 - [ ] Mask/unmask key ด้วย toggle ใน input field (Ctrl+H)
 
 ### Phase 3 — Error Handling
-- [ ] แยก error screen กรณี network unreachable vs. 401 Unauthorized vs. 5xx
-- [ ] Retry อัตโนมัติ 1 ครั้งเมื่อ timeout
+- [x] แยก error type: Unauthorized / NetworkError / ServerError(5xx) / Timeout
+- [x] User-facing messages ชัดเจนตาม error type
+- [x] Retry อัตโนมัติ 1 ครั้งเมื่อ timeout หรือ 5xx
 
 ---
 
