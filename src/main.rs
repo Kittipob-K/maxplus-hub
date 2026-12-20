@@ -109,6 +109,19 @@ fn main() -> Result<()> {
                 opencode::clear_apikey_file();
                 app.reset_to_setup();
             }
+            UiEvent::RefreshCredit => {
+                if let Some(key) = &cfg.api_key {
+                    app.error = None;
+                    match rt.block_on(api::fetch_me(key)) {
+                        Ok(me) => {
+                            app.me = Some(me);
+                        }
+                        Err(e) => {
+                            app.error = Some(format!("Refresh failed: {e}"));
+                        }
+                    }
+                }
+            }
             UiEvent::LaunchCli => {
                 perform_launch(&mut app, &cfg, opencode::LaunchTarget::Cli);
             }

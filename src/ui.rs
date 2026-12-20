@@ -157,6 +157,7 @@ pub enum UiEvent {
     ClearFilter,
     ToggleFilterFocus,
     ResetKey,
+    RefreshCredit,
     LaunchCli,
     LaunchDesktop,
     Quit,
@@ -236,7 +237,7 @@ fn draw_credit(frame: &mut Frame, app: &App) {
         .constraints([Constraint::Min(0), Constraint::Length(1)])
         .split(area);
 
-    let hint = Paragraph::new("  Enter: view models  |  r: change key  |  q: quit")
+    let hint = Paragraph::new("  Enter: view models  |  F5: refresh  |  r: change key  |  q: quit")
         .style(Style::default().fg(Color::DarkGray));
     frame.render_widget(hint, outer[1]);
 
@@ -544,6 +545,7 @@ pub fn handle_input(app: &App) -> UiEvent {
             AppScreen::Credit => match key.code {
                 KeyCode::Enter => UiEvent::LoadModels,
                 KeyCode::Char('r') => UiEvent::ResetKey,
+                KeyCode::F(5) => UiEvent::RefreshCredit,
                 KeyCode::Char('q') | KeyCode::Esc => UiEvent::Quit,
                 _ => UiEvent::None,
             },

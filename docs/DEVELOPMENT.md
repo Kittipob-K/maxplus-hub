@@ -38,7 +38,7 @@
 ## 🚧 กำลังพัฒนา / Backlog
 
 ### Phase 3 — UX Improvements
-- [ ] ปุ่ม **F5** (หรือ **R**) refresh credit ที่ Credit screen โดยไม่ต้องออกและเข้าใหม่ — ห้ามใช้ **r** เพราะถูกใช้เป็น reset key แล้ว
+- [x] ปุ่ม **F5** refresh credit ที่ Credit screen โดยไม่ต้องออกและเข้าใหม่
 - [ ] แสดง progress spinner ระหว่าง API loading (แทน "Loading…" text)
 - [ ] Responsive layout — ปรับ panel ตาม terminal width/height
 - [ ] แสดง daily free credit reset time ใน Credit screen
