@@ -25,11 +25,19 @@ pub struct App {
     pub selected_model: Option<String>,
     pub selected_model_name: Option<String>,
     pub error: Option<String>,
+    /// Live filter text on the Models screen.
+    pub filter_input: String,
+    /// True while the filter input is focused.
+    pub filter_focused: bool,
+    /// Model ids from config, most recently used first.
+    pub recent_models: Vec<String>,
+    /// Indices into `models` shown by the current filter (and recent entries).
+    pub visible: Vec<usize>,
 }
 
 impl App {
-    pub fn new(has_key: bool) -> Self {
-        Self {
+    pub fn new(has_key: bool, recent_models: &[String]) -> Self {
+        let mut app = Self {
             screen: if has_key {
                 AppScreen::Credit
             } else {
@@ -42,7 +50,96 @@ impl App {
             selected_model: None,
             selected_model_name: None,
             error: None,
+            filter_input: String::new(),
+            filter_focused: false,
+            recent_models: recent_models.to_vec(),
+            visible: Vec::new(),
+        };
+        app.rebuild_visible();
+        app
+    }
+
+    pub fn set_models(&mut self, models: Vec<Model>, recent: &[String]) {
+        self.models = models;
+        self.recent_models = recent.to_vec();
+        self.filter_input.clear();
+        self.filter_focused = false;
+        self.rebuild_visible();
+        if !self.visible.is_empty() {
+            self.list_state.select(Some(0));
         }
+    }
+
+    /// Recompute `visible` from `filter_input` and `recent_models`.
+    pub fn rebuild_visible(&mut self) {
+        let needle = self.filter_input.to_lowercase();
+        self.visible = self
+            .models
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| {
+                needle.is_empty()
+                    || m.id.to_lowercase().contains(&needle)
+                    || m.display_name.to_lowercase().contains(&needle)
+            })
+            .map(|(i, _)| i)
+            .collect();
+    }
+
+    pub fn apply_filter(&mut self) {
+        self.rebuild_visible();
+        if self.visible.is_empty() {
+            self.list_state.select(None);
+        } else {
+            self.list_state.select(Some(0));
+        }
+    }
+
+    pub fn filtered_len(&self) -> usize {
+        self.visible.len()
+    }
+
+    fn visible_recent_models(&self) -> Vec<&Model> {
+        let needle = self.filter_input.to_lowercase();
+        self.recent_models
+            .iter()
+            .filter_map(|id| self.models.iter().find(|m| &m.id == id))
+            .filter(|m| {
+                needle.is_empty()
+                    || m.id.to_lowercase().contains(&needle)
+                    || m.display_name.to_lowercase().contains(&needle)
+            })
+            .collect()
+    }
+
+    /// Flat ordered list of models as they appear in the list widget.
+    /// Recent models first (marked), then remaining matches.
+    pub fn model_rows(&self) -> Vec<(&Model, bool)> {
+        let recents = self.visible_recent_models();
+        let recent_ids: std::collections::HashSet<&str> =
+            recents.iter().map(|m| m.id.as_str()).collect();
+        let mut rows: Vec<(&Model, bool)> =
+            recents.into_iter().map(|m| (m, true)).collect();
+        for &idx in &self.visible {
+            let m = &self.models[idx];
+            if !recent_ids.contains(m.id.as_str()) {
+                rows.push((m, false));
+            }
+        }
+        rows
+    }
+
+    pub fn reset_to_setup(&mut self) {
+        self.screen = AppScreen::SetupKey;
+        self.input.clear();
+        self.me = None;
+        self.error = None;
+        self.selected_model = None;
+        self.selected_model_name = None;
+        self.models.clear();
+        self.filter_input.clear();
+        self.filter_focused = false;
+        self.rebuild_visible();
     }
 }
 
@@ -55,6 +152,11 @@ pub enum UiEvent {
     Backspace,
     MoveUp,
     MoveDown,
+    FilterType(char),
+    BackspaceFilter,
+    ClearFilter,
+    ToggleFilterFocus,
+    ResetKey,
     LaunchCli,
     LaunchDesktop,
     Quit,
@@ -220,7 +322,7 @@ fn draw_credit(frame: &mut Frame, app: &App) {
     );
     frame.render_widget(block, chunks[0]);
 
-    let hint = Paragraph::new("  Enter to view models  |  q to quit")
+    let hint = Paragraph::new("  Enter: view models  |  r: change key  |  q: quit")
         .style(Style::default().fg(Color::DarkGray));
     frame.render_widget(hint, chunks[1]);
 }
@@ -230,27 +332,73 @@ fn draw_models(frame: &mut Frame, app: &App) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .margin(2)
-        .constraints([Constraint::Min(0), Constraint::Length(1)])
+        .constraints([
+            Constraint::Length(3), // filter bar
+            Constraint::Min(0),    // model list
+            Constraint::Length(1), // hint
+        ])
         .split(area);
 
-    let items: Vec<ListItem> = app
-        .models
+    // Filter bar
+    let filter_border_color = if app.filter_focused {
+        Color::Yellow
+    } else {
+        Color::DarkGray
+    };
+    let filter_text = if app.filter_input.is_empty() && !app.filter_focused {
+        Span::styled("/ to search", Style::default().fg(Color::DarkGray))
+    } else {
+        Span::styled(app.filter_input.as_str(), Style::default().fg(Color::White))
+    };
+    let filter_bar = Paragraph::new(filter_text).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title("Filter")
+            .border_style(Style::default().fg(filter_border_color)),
+    );
+    frame.render_widget(filter_bar, chunks[0]);
+    if app.filter_focused {
+        frame.set_cursor_position((
+            chunks[0].x + 1 + app.filter_input.len() as u16,
+            chunks[0].y + 1,
+        ));
+    }
+
+    // Build list items using model_rows() — 1 ListItem per model, index matches directly.
+    let rows = app.model_rows();
+    let items: Vec<ListItem> = rows
         .iter()
-        .map(|m| {
-            let label = if m.display_name.is_empty() {
-                m.id.clone()
+        .map(|(m, is_recent)| {
+            let label = if m.display_name.is_empty() || m.display_name == m.id {
+                if *is_recent {
+                    format!("★ {}", m.id)
+                } else {
+                    format!("  {}", m.id)
+                }
+            } else if *is_recent {
+                format!("★ {} ({})", m.display_name, m.id)
             } else {
-                format!("{} ({})", m.display_name, m.id)
+                format!("  {} ({})", m.display_name, m.id)
             };
-            ListItem::new(label)
+            if *is_recent {
+                ListItem::new(Span::styled(label, Style::default().fg(Color::Cyan)))
+            } else {
+                ListItem::new(label)
+            }
         })
         .collect();
+
+    let list_title = if app.filter_input.is_empty() {
+        "Models — ↑/↓ j/k to move, Enter to select".to_string()
+    } else {
+        format!("Models [{}] — {} match(es)", app.filter_input, rows.len())
+    };
 
     let list = List::new(items)
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .title("Models — ↑/↓ j/k to move, Enter to select")
+                .title(list_title)
                 .border_style(Style::default().fg(Color::Cyan)),
         )
         .highlight_style(
@@ -261,11 +409,15 @@ fn draw_models(frame: &mut Frame, app: &App) {
         .highlight_symbol("▶ ");
 
     let mut state = app.list_state.clone();
-    frame.render_stateful_widget(list, chunks[0], &mut state);
+    frame.render_stateful_widget(list, chunks[1], &mut state);
 
-    let hint = Paragraph::new("  Enter to select  |  q to quit")
-        .style(Style::default().fg(Color::DarkGray));
-    frame.render_widget(hint, chunks[1]);
+    let hint_text = if app.filter_focused {
+        "  Esc: close filter  |  ↑/↓: move  |  Enter: select  |  q: quit"
+    } else {
+        "  /: filter  |  Enter: select  |  q: quit"
+    };
+    let hint = Paragraph::new(hint_text).style(Style::default().fg(Color::DarkGray));
+    frame.render_widget(hint, chunks[2]);
 }
 
 fn draw_confirm(frame: &mut Frame, app: &App) {
@@ -356,26 +508,52 @@ pub fn handle_input(app: &App) -> UiEvent {
             },
             AppScreen::Credit => match key.code {
                 KeyCode::Enter => UiEvent::LoadModels,
+                KeyCode::Char('r') => UiEvent::ResetKey,
                 KeyCode::Char('q') | KeyCode::Esc => UiEvent::Quit,
                 _ => UiEvent::None,
             },
-            AppScreen::Models => match key.code {
-                KeyCode::Char('j') | KeyCode::Down => UiEvent::MoveDown,
-                KeyCode::Char('k') | KeyCode::Up => UiEvent::MoveUp,
-                KeyCode::Enter => {
-                    if let Some(i) = app.list_state.selected() {
-                        if let Some(m) = app.models.get(i) {
-                            return UiEvent::SelectModel(
-                                m.id.clone(),
-                                m.display_name.clone(),
-                            );
+            AppScreen::Models => {
+                if app.filter_focused {
+                    match key.code {
+                        KeyCode::Up => UiEvent::MoveUp,
+                        KeyCode::Down => UiEvent::MoveDown,
+                        KeyCode::Enter => {
+                            if let Some(i) = app.list_state.selected() {
+                                if let Some((m, _)) = app.model_rows().into_iter().nth(i) {
+                                    return UiEvent::SelectModel(
+                                        m.id.clone(),
+                                        m.display_name.clone(),
+                                    );
+                                }
+                            }
+                            UiEvent::None
                         }
+                        KeyCode::Backspace => UiEvent::BackspaceFilter,
+                        KeyCode::Esc => UiEvent::ClearFilter,
+                        KeyCode::Char(c) => UiEvent::FilterType(c),
+                        _ => UiEvent::None,
                     }
-                    UiEvent::None
+                } else {
+                    match key.code {
+                        KeyCode::Char('/') => UiEvent::ToggleFilterFocus,
+                        KeyCode::Char('j') | KeyCode::Down => UiEvent::MoveDown,
+                        KeyCode::Char('k') | KeyCode::Up => UiEvent::MoveUp,
+                        KeyCode::Enter => {
+                            if let Some(i) = app.list_state.selected() {
+                                if let Some((m, _)) = app.model_rows().into_iter().nth(i) {
+                                    return UiEvent::SelectModel(
+                                        m.id.clone(),
+                                        m.display_name.clone(),
+                                    );
+                                }
+                            }
+                            UiEvent::None
+                        }
+                        KeyCode::Char('q') | KeyCode::Esc => UiEvent::Quit,
+                        _ => UiEvent::None,
+                    }
                 }
-                KeyCode::Char('q') | KeyCode::Esc => UiEvent::Quit,
-                _ => UiEvent::None,
-            },
+            }
             AppScreen::Confirm => match key.code {
                 KeyCode::Char('c') => UiEvent::LaunchCli,
                 KeyCode::Char('d') => UiEvent::LaunchDesktop,

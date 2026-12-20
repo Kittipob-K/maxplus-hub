@@ -2,10 +2,23 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+const MAX_RECENT: usize = 5;
+
 #[derive(Debug, Serialize, Deserialize, Default)]
 pub struct Config {
     pub api_key: Option<String>,
     pub selected_model: Option<String>,
+    #[serde(default)]
+    pub recent_models: Vec<String>,
+}
+
+impl Config {
+    /// Push `model_id` to the front of `recent_models`, keeping at most MAX_RECENT entries.
+    pub fn push_recent(&mut self, model_id: &str) {
+        self.recent_models.retain(|id| id != model_id);
+        self.recent_models.insert(0, model_id.to_string());
+        self.recent_models.truncate(MAX_RECENT);
+    }
 }
 
 pub fn config_dir() -> PathBuf {

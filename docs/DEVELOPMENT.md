@@ -3,7 +3,7 @@
 ## ✅ เสร็จแล้ว (Phase 1 + Phase 2)
 
 ### Config (`src/config.rs`)
-- [x] โครงสร้าง `Config` พร้อม serde serialize/deserialize
+- [x] `Config` struct: `api_key`, `selected_model`, `recent_models` (max 5, MRU order) พร้อม serde serialize/deserialize
 - [x] โหลด config จาก `~/.config/maxplus-hub/config.toml`
 - [x] สร้าง directory อัตโนมัติถ้ายังไม่มี
 - [x] บันทึก config กลับไฟล์
@@ -17,14 +17,14 @@
 
 ### UI Screens (`src/ui.rs`)
 - [x] **SetupKey screen** — input field พิมพ์ API key, แสดง error inline
-- [x] **Credit screen** — summary card: user, credit_usd, daily free remaining, key name/preview, limit_used_usd / limit_usd (daily), pool, active status
-- [x] **Models screen** — scrollable list พร้อม highlight, navigate ด้วย j/k/arrows
+- [x] **Credit screen** — summary card: user, credit_usd, daily free remaining, key name/preview, limit_used_usd / limit_usd (daily), pool, active status; **r** = reset key กลับไป Setup screen
+- [x] **Models screen** — scrollable list พร้อม highlight, navigate ด้วย j/k/arrows; **/** = filter bar กรองตาม id/display name (case-insensitive); recent models (สูงสุด 5) แสดงบนสุดพร้อม **★** marker
 - [x] **Launch screen (Confirm)** — แสดง model ที่เลือก; **c** = CLI TUI, **d** = Desktop app, **q** = quit without launching; แสดง error inline
 
 ### OpenCode Integration (`src/opencode.rs`)
 - [x] `write_apikey_file()` — เขียน raw key ไปที่ `~/.config/maxplus-hub/apikey`
 - [x] `write_project_config()` — merge/สร้าง `opencode.json` ใน cwd พร้อม `providers.maxplus` (openai-compatible, `{file:...}` apiKey) และ root `model`
-- [x] `launch()` — CLI: `opencode --standalone <cwd>`; Desktop: `open -a "OpenCode Desktop"` (macOS) / `opencode-desktop` (อื่นๆ)
+- [x] `launch()` — CLI: `opencode --standalone <cwd>`; Desktop: `open -a "OpenCode"` (macOS) / `opencode-desktop` (อื่นๆ)
 
 ### Event Loop (`src/main.rs`)
 - [x] ตรวจสอบ key ใน config ก่อนเปิด — ถ้ามีแล้ว ข้ามไป Credit screen
@@ -44,7 +44,7 @@
 - [ ] แสดง daily free credit reset time ใน Credit screen
 
 ### Phase 3 — Key Management
-- [ ] เปลี่ยน API key (ลบของเก่า, ใส่ใหม่) จากใน app
+- [x] เปลี่ยน API key (ลบของเก่า, ใส่ใหม่) จากใน app — กด **r** ที่ Credit screen
 - [ ] รองรับหลาย profile / หลาย key
 - [ ] Mask/unmask key ด้วย toggle ใน input field (Ctrl+H)
 

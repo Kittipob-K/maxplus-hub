@@ -14,7 +14,7 @@ fn main() -> Result<()> {
     let has_key = cfg.api_key.is_some();
 
     let mut terminal = ratatui::init();
-    let mut app = App::new(has_key);
+    let mut app = App::new(has_key, &cfg.recent_models);
 
     // If we already have a key, fetch credit immediately
     if let Some(key) = &cfg.api_key {
@@ -53,10 +53,7 @@ fn main() -> Result<()> {
                 if let Some(key) = &cfg.api_key {
                     match rt.block_on(api::fetch_models(key)) {
                         Ok(resp) => {
-                            app.models = resp.data;
-                            if !app.models.is_empty() {
-                                app.list_state.select(Some(0));
-                            }
+                            app.set_models(resp.data, &cfg.recent_models);
                             app.screen = AppScreen::Models;
                         }
                         Err(e) => {
@@ -65,15 +62,31 @@ fn main() -> Result<()> {
                     }
                 }
             }
+            UiEvent::FilterType(c) => {
+                app.filter_input.push(c);
+                app.apply_filter();
+            }
+            UiEvent::BackspaceFilter => {
+                app.filter_input.pop();
+                app.apply_filter();
+            }
+            UiEvent::ClearFilter => {
+                app.filter_input.clear();
+                app.filter_focused = false;
+                app.apply_filter();
+            }
+            UiEvent::ToggleFilterFocus => {
+                app.filter_focused = !app.filter_focused;
+            }
             UiEvent::MoveUp => {
-                let len = app.models.len();
+                let len = app.filtered_len();
                 if len > 0 {
                     let i = app.list_state.selected().unwrap_or(0);
                     app.list_state.select(Some(i.saturating_sub(1)));
                 }
             }
             UiEvent::MoveDown => {
-                let len = app.models.len();
+                let len = app.filtered_len();
                 if len > 0 {
                     let i = app.list_state.selected().unwrap_or(0);
                     app.list_state.select(Some((i + 1).min(len - 1)));
@@ -81,11 +94,20 @@ fn main() -> Result<()> {
             }
             UiEvent::SelectModel(id, display) => {
                 cfg.selected_model = Some(id.clone());
+                cfg.push_recent(&id);
                 config::save(&cfg)?;
                 app.selected_model = Some(id);
                 app.selected_model_name = Some(display);
                 app.error = None;
                 app.screen = AppScreen::Confirm;
+            }
+            UiEvent::ResetKey => {
+                cfg.api_key = None;
+                cfg.selected_model = None;
+                cfg.recent_models.clear();
+                config::save(&cfg)?;
+                opencode::clear_apikey_file();
+                app.reset_to_setup();
             }
             UiEvent::LaunchCli => {
                 perform_launch(&mut app, &cfg, opencode::LaunchTarget::Cli);

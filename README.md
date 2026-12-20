@@ -37,12 +37,16 @@ cargo build --release
 ### 2. Credit Info
 - แสดงข้อมูล: user, credit รวม, daily free credit, key name/preview, used/limit (รายวัน), pool, สถานะ active
 - กด **Enter** เพื่อดู model list
+- กด **r** เพื่อเปลี่ยน API key (ล้าง key ปัจจุบันแล้วกลับไป Setup screen)
 - กด **q** หรือ **Esc** เพื่อออก
 
 ### 3. Model List
 - เลื่อน: **↑ ↓** หรือ **j k**
+- กด **/** เพื่อเปิด filter bar — พิมพ์เพื่อกรอง model ตาม id/display name (case-insensitive)
+- ใน filter mode: **↑ ↓** เลื่อน list, **Backspace** ลบตัวอักษร, **Esc** ปิด filter
+- Model ที่ใช้ล่าสุด (สูงสุด 5 ตัว) แสดงด้านบนสุดพร้อมเครื่องหมาย **★** — รวมถึงตอนกรองด้วย
 - กด **Enter** เพื่อเลือก model
-- กด **q** หรือ **Esc** เพื่อออก
+- กด **q** หรือ **Esc** เพื่อออก (เมื่อไม่ได้อยู่ใน filter mode)
 
 ### 4. Launch
 - กด **c** — เปิด OpenCode TUI (`opencode --standalone`) ใน directory ปัจจุบัน

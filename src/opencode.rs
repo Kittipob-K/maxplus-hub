@@ -24,6 +24,12 @@ fn write_apikey_file(api_key: &str) -> Result<()> {
     Ok(())
 }
 
+/// Remove the apikey file if it exists (called on config reset).
+pub fn clear_apikey_file() {
+    let path = apikey_file_path();
+    let _ = std::fs::remove_file(path);
+}
+
 /// Create or update `opencode.json` in `cwd` with the MaxPlus provider block
 /// and set the default model to `maxplus/<model_id>`.
 ///
