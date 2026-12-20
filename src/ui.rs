@@ -263,6 +263,7 @@ fn draw_credit(frame: &mut Frame, app: &App) {
     // Split content area into two columns: Account (left) | Key + Usage (right).
     let cols = Layout::default()
         .direction(Direction::Horizontal)
+        .spacing(1)
         .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
         .split(outer[0]);
 
@@ -318,6 +319,7 @@ fn draw_credit(frame: &mut Frame, app: &App) {
 
     let right = Layout::default()
         .direction(Direction::Vertical)
+        .spacing(1)
         .constraints([Constraint::Min(0), Constraint::Length(gauge_height)])
         .split(cols[1]);
 
@@ -368,8 +370,8 @@ fn draw_credit(frame: &mut Frame, app: &App) {
         } else {
             Color::Red
         };
-        let label = format!(
-            "${:.4} / {} ({:.0}%)",
+        let title = format!(
+            " Usage — ${:.4} / {} ({:.0}%) ",
             me.key.limit_used_usd.unwrap_or(0.0),
             me.key
                 .limit_usd
@@ -381,12 +383,21 @@ fn draw_credit(frame: &mut Frame, app: &App) {
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .title(" Usage ")
+                    .title(Span::styled(
+                        title,
+                        Style::default().fg(gauge_color).add_modifier(Modifier::BOLD),
+                    ))
                     .border_style(Style::default().fg(gauge_color)),
             )
             .gauge_style(Style::default().fg(gauge_color).bg(Color::DarkGray))
             .percent(pct)
-            .label(label);
+            .label(Span::styled(
+                format!("{:.0}%", ratio * 100.0),
+                Style::default()
+                    .fg(Color::Black)
+                    .bg(gauge_color)
+                    .add_modifier(Modifier::BOLD),
+            ));
         frame.render_widget(gauge, right[1]);
     }
 }
