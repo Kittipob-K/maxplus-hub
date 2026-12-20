@@ -229,114 +229,136 @@ fn draw_setup(frame: &mut Frame, app: &App) {
 fn draw_credit(frame: &mut Frame, app: &App) {
     let area = frame.area();
 
-    // Determine if we should show a usage gauge (requires both used and limit).
-    let usage_ratio: Option<f64> = app.me.as_ref().and_then(|me| {
-        let used = me.key.limit_used_usd?;
-        let limit = me.key.limit_usd.filter(|&l| l > 0.0)?;
-        Some((used / limit).clamp(0.0, 1.0))
-    });
-
-    let gauge_height: u16 = if usage_ratio.is_some() { 3 } else { 0 };
-
-    let chunks = Layout::default()
+    // Outer: hint bar at bottom, rest for content.
+    let outer = Layout::default()
         .direction(Direction::Vertical)
         .margin(2)
-        .constraints([
-            Constraint::Min(0),           // info paragraph
-            Constraint::Length(gauge_height), // usage gauge (may be 0)
-            Constraint::Length(1),        // hint bar
-        ])
+        .constraints([Constraint::Min(0), Constraint::Length(1)])
         .split(area);
 
-    let lines = if let Some(me) = &app.me {
-        let daily = me.daily_free_credit.as_ref();
-        vec![
-            Line::from(vec![
-                Span::styled("User:          ", Style::default().fg(Color::DarkGray)),
-                Span::styled(
-                    format!("{} <{}>", me.user.display_name, me.user.email),
-                    Style::default().fg(Color::White),
-                ),
-            ]),
-            Line::from(""),
-            Line::from(vec![
-                Span::styled("Total credit:  ", Style::default().fg(Color::DarkGray)),
-                Span::styled(
-                    format!("${:.4}", me.credit_usd),
-                    Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
-                ),
-            ]),
-            Line::from(vec![
-                Span::styled(
-                    "Daily free:    ",
-                    Style::default().fg(Color::DarkGray),
-                ),
-                Span::styled(
-                    daily
-                        .and_then(|d| d.remaining_usd)
-                        .map(|v| format!("${:.4} remaining", v))
-                        .unwrap_or_else(|| "—".into()),
-                    Style::default().fg(Color::Cyan),
-                ),
-            ]),
-            Line::from(""),
-            Line::from(vec![
-                Span::styled("Key name:      ", Style::default().fg(Color::DarkGray)),
-                Span::styled(&me.key.name, Style::default().fg(Color::White)),
-            ]),
-            Line::from(vec![
-                Span::styled("Key preview:   ", Style::default().fg(Color::DarkGray)),
-                Span::styled(&me.key.key_preview, Style::default().fg(Color::Yellow)),
-            ]),
-            Line::from(vec![
-                Span::styled("Pool:          ", Style::default().fg(Color::DarkGray)),
-                Span::styled(&me.key.pool, Style::default().fg(Color::White)),
-            ]),
-            Line::from(vec![
-                Span::styled("Active:        ", Style::default().fg(Color::DarkGray)),
-                Span::styled(
-                    if me.key.active { "yes" } else { "no" },
-                    Style::default().fg(if me.key.active {
-                        Color::Green
-                    } else {
-                        Color::Red
-                    }),
-                ),
-            ]),
-            Line::from(vec![
-                Span::styled("Used / Limit:  ", Style::default().fg(Color::DarkGray)),
-                Span::styled(
-                    format!(
-                        "${:.4} / {} ({})",
-                        me.key.limit_used_usd.unwrap_or(0.0),
-                        me.key
-                            .limit_usd
-                            .map(|v| format!("${:.2}", v))
-                            .unwrap_or_else(|| "∞".into()),
-                        me.key.limit_period.as_deref().unwrap_or("—"),
-                    ),
-                    Style::default().fg(Color::White),
-                ),
-            ]),
-        ]
-    } else if let Some(err) = &app.error {
-        vec![Line::from(Span::styled(
-            err.as_str(),
-            Style::default().fg(Color::Red),
-        ))]
-    } else {
-        vec![Line::from("Loading…")]
-    };
+    let hint = Paragraph::new("  Enter: view models  |  r: change key  |  q: quit")
+        .style(Style::default().fg(Color::DarkGray));
+    frame.render_widget(hint, outer[1]);
 
-    let block = Paragraph::new(lines).block(
+    // Error / Loading states fill the whole content area.
+    if app.me.is_none() {
+        let msg = app
+            .error
+            .as_deref()
+            .map(|e| Line::from(Span::styled(e, Style::default().fg(Color::Red))))
+            .unwrap_or_else(|| Line::from("Loading…"));
+        let block = Paragraph::new(vec![msg]).block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title("Credit Info")
+                .border_style(Style::default().fg(Color::Cyan)),
+        );
+        frame.render_widget(block, outer[0]);
+        return;
+    }
+
+    let me = app.me.as_ref().unwrap();
+    let daily = me.daily_free_credit.as_ref();
+
+    // Split content area into two columns: Account (left) | Key + Usage (right).
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(45), Constraint::Percentage(55)])
+        .split(outer[0]);
+
+    // ── Left column: Account ────────────────────────────────────────────────
+    let account_lines = vec![
+        Line::from(vec![
+            Span::styled("Name    ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                format!("{}", me.user.display_name),
+                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::from(vec![
+            Span::styled("Email   ", Style::default().fg(Color::DarkGray)),
+            Span::styled(&me.user.email, Style::default().fg(Color::White)),
+        ]),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("Credit  ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                format!("${:.4}", me.credit_usd),
+                Style::default()
+                    .fg(Color::Green)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]),
+        Line::from(vec![
+            Span::styled("Free    ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                daily
+                    .and_then(|d| d.remaining_usd)
+                    .map(|v| format!("${:.4} remaining", v))
+                    .unwrap_or_else(|| "—".into()),
+                Style::default().fg(Color::Cyan),
+            ),
+        ]),
+    ];
+    let account_block = Paragraph::new(account_lines).block(
         Block::default()
             .borders(Borders::ALL)
-            .title("Credit Info")
+            .title(" Account ")
             .border_style(Style::default().fg(Color::Cyan)),
     );
-    frame.render_widget(block, chunks[0]);
+    frame.render_widget(account_block, cols[0]);
 
-    // Usage gauge — only rendered when limit_usd is known.
+    // ── Right column: Key info (top) + Usage gauge (bottom) ─────────────────
+    let usage_ratio: Option<f64> = {
+        let used = me.key.limit_used_usd;
+        let limit = me.key.limit_usd.filter(|&l| l > 0.0);
+        used.zip(limit).map(|(u, l)| (u / l).clamp(0.0, 1.0))
+    };
+    let gauge_height: u16 = if usage_ratio.is_some() { 4 } else { 0 };
+
+    let right = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([Constraint::Min(0), Constraint::Length(gauge_height)])
+        .split(cols[1]);
+
+    let active_color = if me.key.active { Color::Green } else { Color::Red };
+    let key_lines = vec![
+        Line::from(vec![
+            Span::styled("Name    ", Style::default().fg(Color::DarkGray)),
+            Span::styled(&me.key.name, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+        ]),
+        Line::from(vec![
+            Span::styled("Preview ", Style::default().fg(Color::DarkGray)),
+            Span::styled(&me.key.key_preview, Style::default().fg(Color::Yellow)),
+        ]),
+        Line::from(vec![
+            Span::styled("Pool    ", Style::default().fg(Color::DarkGray)),
+            Span::styled(&me.key.pool, Style::default().fg(Color::White)),
+        ]),
+        Line::from(vec![
+            Span::styled("Period  ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                me.key.limit_period.as_deref().unwrap_or("—"),
+                Style::default().fg(Color::White),
+            ),
+        ]),
+        Line::from(vec![
+            Span::styled("Active  ", Style::default().fg(Color::DarkGray)),
+            Span::styled(
+                if me.key.active { "yes" } else { "no" },
+                Style::default().fg(active_color),
+            ),
+        ]),
+    ];
+    let key_block = Paragraph::new(key_lines).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .title(" API Key ")
+            .border_style(Style::default().fg(Color::Yellow)),
+    );
+    frame.render_widget(key_block, right[0]);
+
+    // Usage gauge (only when limit is known).
     if let Some(ratio) = usage_ratio {
         let pct = (ratio * 100.0).round() as u16;
         let gauge_color = if ratio < 0.6 {
@@ -346,34 +368,27 @@ fn draw_credit(frame: &mut Frame, app: &App) {
         } else {
             Color::Red
         };
-        let me = app.me.as_ref().unwrap();
-        let used_str = format!(
-            "${:.4} / {} used",
+        let label = format!(
+            "${:.4} / {} ({:.0}%)",
             me.key.limit_used_usd.unwrap_or(0.0),
             me.key
                 .limit_usd
                 .map(|v| format!("${:.2}", v))
                 .unwrap_or_else(|| "∞".into()),
+            ratio * 100.0,
         );
         let gauge = ratatui::widgets::Gauge::default()
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .title(format!(
-                        "Usage ({}) — {}",
-                        me.key.limit_period.as_deref().unwrap_or("period"),
-                        used_str,
-                    ))
+                    .title(" Usage ")
                     .border_style(Style::default().fg(gauge_color)),
             )
             .gauge_style(Style::default().fg(gauge_color).bg(Color::DarkGray))
-            .percent(pct);
-        frame.render_widget(gauge, chunks[1]);
+            .percent(pct)
+            .label(label);
+        frame.render_widget(gauge, right[1]);
     }
-
-    let hint = Paragraph::new("  Enter: view models  |  r: change key  |  q: quit")
-        .style(Style::default().fg(Color::DarkGray));
-    frame.render_widget(hint, chunks[2]);
 }
 
 fn draw_models(frame: &mut Frame, app: &App) {
