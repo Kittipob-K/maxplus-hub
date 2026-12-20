@@ -88,18 +88,16 @@ pub fn launch(target: &LaunchTarget, cwd: &Path, api_key: &str) -> Result<()> {
 }
 
 fn launch_cli(cwd: &Path, api_key: &str) -> Result<()> {
-    std::process::Command::new("opencode")
+    use std::os::unix::process::CommandExt;
+    let err = std::process::Command::new("opencode")
         .arg("--standalone")
         .arg(cwd)
         .env("MAXPLUS_API_KEY", api_key)
-        .spawn()
-        .map_err(|e| {
-            anyhow::anyhow!(
-                "Failed to launch opencode: {e}\n\n\
-                 Is opencode installed?  Run:  npm install -g opencode-ai"
-            )
-        })?;
-    Ok(())
+        .exec(); // replaces this process; only returns on error
+    Err(anyhow::anyhow!(
+        "Failed to exec opencode: {err}\n\n\
+         Is opencode installed?  Run:  npm install -g opencode-ai"
+    ))
 }
 
 #[cfg(target_os = "macos")]
