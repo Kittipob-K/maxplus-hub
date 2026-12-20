@@ -4,8 +4,10 @@ TUI (Terminal User Interface) สำหรับจัดการ API key แ�
 
 ## Requirements
 
-- Rust 1.75+
+- Rust 1.75+ (สำหรับ build)
 - เชื่อมต่ออินเทอร์เน็ตได้ (เรียก api.maxplus-ai.cc)
+- [opencode](https://opencode.ai) CLI — `npm install -g opencode-ai`
+- OpenCode Desktop (ถ้าใช้ Desktop launch) — `brew install --cask opencode-desktop`
 
 ## ติดตั้งและรัน
 
@@ -24,7 +26,7 @@ cargo build --release
 
 ## การใช้งาน
 
-เมื่อรันครั้งแรก แอปจะผ่านสามขั้นตอนตามลำดับ:
+เมื่อรันครั้งแรก แอปจะผ่านสี่ขั้นตอนตามลำดับ:
 
 ### 1. Setup API Key
 - พิมพ์ API key รูปแบบ `ccsk-...`
@@ -42,20 +44,41 @@ cargo build --release
 - กด **Enter** เพื่อเลือก model
 - กด **q** หรือ **Esc** เพื่อออก
 
-### 4. Confirm
-- แสดง model ที่เลือก กดปุ่มใดก็ออกจากแอป
+### 4. Launch
+- กด **c** — เปิด OpenCode TUI (`opencode --standalone`) ใน directory ปัจจุบัน
+- กด **d** — เปิด OpenCode Desktop app
+- กด **q** หรือ **Esc** — ออกโดยไม่ launch
 
-## การเก็บ API Key
+เมื่อ launch แอปจะ:
+1. เขียน API key ไปที่ `~/.config/maxplus-hub/apikey`
+2. สร้าง/อัปเดต `opencode.json` ใน directory ปัจจุบันพร้อม MaxPlus provider config
+3. Spawn OpenCode แล้วปิดตัวเอง
 
-Key ถูกบันทึกที่:
-```
-~/.config/maxplus-hub/config.toml
+## opencode.json
+
+maxplus-hub เขียน `opencode.json` ใน directory ที่คุณ launch:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "maxplus": {
+      "name": "MaxPlus",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://api.maxplus-ai.cc/v1",
+        "apiKey": "{file:~/.config/maxplus-hub/apikey}"
+      },
+      "models": {
+        "<model-id>": { "name": "<display-name>" }
+      }
+    }
+  },
+  "model": "maxplus/<model-id>"
+}
 ```
 
-ตัวอย่าง config:
-```toml
-api_key = "ccsk-..."
-```
+> **แนะนำ:** เพิ่ม `opencode.json` เข้า `.gitignore` ของ project เพื่อป้องกันการ commit ข้อมูล config ส่วนตัว
 
 ## Stack
 
