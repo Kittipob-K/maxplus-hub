@@ -6,8 +6,11 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
     Frame,
 };
+use std::time::Duration;
 
 use crate::api::{Me, Model};
+
+const SPINNER_FRAMES: &[&str] = &["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"];
 
 pub enum AppScreen {
     SetupKey,
@@ -33,6 +36,10 @@ pub struct App {
     pub recent_models: Vec<String>,
     /// Indices into `models` shown by the current filter (and recent entries).
     pub visible: Vec<usize>,
+    /// True while an API request is in flight.
+    pub loading: bool,
+    /// Current spinner frame index.
+    pub spinner_frame: usize,
 }
 
 impl App {
@@ -54,6 +61,8 @@ impl App {
             filter_focused: false,
             recent_models: recent_models.to_vec(),
             visible: Vec::new(),
+            loading: false,
+            spinner_frame: 0,
         };
         app.rebuild_visible();
         app
@@ -146,6 +155,7 @@ impl App {
 pub enum UiEvent {
     SaveKey(String),
     LoadModels,
+    Tick,
     /// (model_id, display_name)
     SelectModel(String, String),
     TypeChar(char),
@@ -205,7 +215,12 @@ fn draw_setup(frame: &mut Frame, app: &App) {
         );
     frame.render_widget(input_block, chunks[2]);
 
-    let hint = Paragraph::new("  Enter to save  |  Esc to quit")
+    let hint_text = if app.loading {
+        format!(" {} Validating key…", SPINNER_FRAMES[app.spinner_frame % SPINNER_FRAMES.len()])
+    } else {
+        "  Enter to save  |  Esc to quit".to_string()
+    };
+    let hint = Paragraph::new(hint_text)
         .style(Style::default().fg(Color::DarkGray));
     frame.render_widget(hint, chunks[3]);
 
@@ -237,7 +252,12 @@ fn draw_credit(frame: &mut Frame, app: &App) {
         .constraints([Constraint::Min(0), Constraint::Length(1)])
         .split(area);
 
-    let hint = Paragraph::new("  Enter: view models  |  F5: refresh  |  r: change key  |  q: quit")
+    let hint_text = if app.loading {
+        format!(" {} Loading models…", SPINNER_FRAMES[app.spinner_frame % SPINNER_FRAMES.len()])
+    } else {
+        "  Enter: view models  |  F5: refresh  |  r: change key  |  q: quit".to_string()
+    };
+    let hint = Paragraph::new(hint_text)
         .style(Style::default().fg(Color::DarkGray));
     frame.render_widget(hint, outer[1]);
 
@@ -524,9 +544,14 @@ fn draw_confirm(frame: &mut Frame, app: &App) {
 }
 
 pub fn handle_input(app: &App) -> UiEvent {
+    // If loading, we still need to poll so the spinner can tick.
+    let timeout = Duration::from_millis(100);
+    if !event::poll(timeout).unwrap_or(false) {
+        return if app.loading { UiEvent::Tick } else { UiEvent::None };
+    }
     if let Ok(Event::Key(key)) = event::read() {
         if key.kind != KeyEventKind::Press {
-            return UiEvent::None;
+            return if app.loading { UiEvent::Tick } else { UiEvent::None };
         }
         return match &app.screen {
             AppScreen::SetupKey => match key.code {

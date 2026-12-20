@@ -37,7 +37,11 @@ fn main() -> Result<()> {
             }
             UiEvent::SaveKey(key) => {
                 app.error = None;
-                match rt.block_on(api::fetch_me(&key)) {
+                app.loading = true;
+                terminal.draw(|f| ui::draw(f, &app))?;
+                let result = rt.block_on(api::fetch_me(&key));
+                app.loading = false;
+                match result {
                     Ok(me) => {
                         cfg.api_key = Some(key.clone());
                         config::save(&cfg)?;
@@ -50,8 +54,12 @@ fn main() -> Result<()> {
                 }
             }
             UiEvent::LoadModels => {
-                if let Some(key) = &cfg.api_key {
-                    match rt.block_on(api::fetch_models(key)) {
+                if let Some(key) = cfg.api_key.clone() {
+                    app.loading = true;
+                    terminal.draw(|f| ui::draw(f, &app))?;
+                    let result = rt.block_on(api::fetch_models(&key));
+                    app.loading = false;
+                    match result {
                         Ok(resp) => {
                             app.set_models(resp.data, &cfg.recent_models);
                             app.screen = AppScreen::Models;
@@ -127,6 +135,9 @@ fn main() -> Result<()> {
             }
             UiEvent::LaunchDesktop => {
                 perform_launch(&mut app, &cfg, opencode::LaunchTarget::Desktop);
+            }
+            UiEvent::Tick => {
+                app.spinner_frame = app.spinner_frame.wrapping_add(1);
             }
             UiEvent::Quit => break,
             UiEvent::None => {}
