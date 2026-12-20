@@ -23,6 +23,7 @@ pub struct App {
     pub models: Vec<Model>,
     pub list_state: ListState,
     pub selected_model: Option<String>,
+    pub selected_model_name: Option<String>,
     pub error: Option<String>,
 }
 
@@ -39,6 +40,7 @@ impl App {
             models: Vec::new(),
             list_state: ListState::default(),
             selected_model: None,
+            selected_model_name: None,
             error: None,
         }
     }
@@ -47,11 +49,14 @@ impl App {
 pub enum UiEvent {
     SaveKey(String),
     LoadModels,
-    SelectModel(String),
+    /// (model_id, display_name)
+    SelectModel(String, String),
     TypeChar(char),
     Backspace,
     MoveUp,
     MoveDown,
+    LaunchCli,
+    LaunchDesktop,
     Quit,
     None,
 }
@@ -271,7 +276,24 @@ fn draw_confirm(frame: &mut Frame, app: &App) {
         .constraints([Constraint::Min(0), Constraint::Length(1)])
         .split(area);
 
-    let model = app.selected_model.as_deref().unwrap_or("—");
+    let model_id = app.selected_model.as_deref().unwrap_or("—");
+    let model_display = app.selected_model_name.as_deref().unwrap_or("");
+
+    let name_line = if model_display.is_empty() || model_display == model_id {
+        Line::from(vec![
+            Span::styled("   ", Style::default()),
+            Span::styled(model_id, Style::default().fg(Color::Cyan)),
+        ])
+    } else {
+        Line::from(vec![
+            Span::styled("   ", Style::default()),
+            Span::styled(
+                format!("{} ({})", model_display, model_id),
+                Style::default().fg(Color::Cyan),
+            ),
+        ])
+    };
+
     let lines = vec![
         Line::from(""),
         Line::from(Span::styled(
@@ -281,22 +303,35 @@ fn draw_confirm(frame: &mut Frame, app: &App) {
                 .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("   ", Style::default()),
-            Span::styled(model, Style::default().fg(Color::Cyan)),
-        ]),
+        name_line,
+        Line::from(""),
+        Line::from(Span::styled(
+            "   How do you want to open OpenCode?",
+            Style::default().fg(Color::Gray),
+        )),
     ];
 
-    let block = Paragraph::new(lines).block(
+    let hint_text = "  c: CLI (opencode TUI)  |  d: Desktop app  |  q: quit without launching";
+    let error_lines: Vec<Line> = if let Some(err) = &app.error {
+        vec![Line::from(Span::styled(
+            err.as_str(),
+            Style::default().fg(Color::Red),
+        ))]
+    } else {
+        vec![]
+    };
+
+    let all_lines: Vec<Line> = lines.into_iter().chain(error_lines).collect();
+
+    let block = Paragraph::new(all_lines).block(
         Block::default()
             .borders(Borders::ALL)
-            .title("Done")
+            .title("Launch")
             .border_style(Style::default().fg(Color::Green)),
     );
     frame.render_widget(block, chunks[0]);
 
-    let hint = Paragraph::new("  Press any key to exit")
-        .style(Style::default().fg(Color::DarkGray));
+    let hint = Paragraph::new(hint_text).style(Style::default().fg(Color::DarkGray));
     frame.render_widget(hint, chunks[1]);
 }
 
@@ -330,7 +365,10 @@ pub fn handle_input(app: &App) -> UiEvent {
                 KeyCode::Enter => {
                     if let Some(i) = app.list_state.selected() {
                         if let Some(m) = app.models.get(i) {
-                            return UiEvent::SelectModel(m.id.clone());
+                            return UiEvent::SelectModel(
+                                m.id.clone(),
+                                m.display_name.clone(),
+                            );
                         }
                     }
                     UiEvent::None
@@ -338,7 +376,12 @@ pub fn handle_input(app: &App) -> UiEvent {
                 KeyCode::Char('q') | KeyCode::Esc => UiEvent::Quit,
                 _ => UiEvent::None,
             },
-            AppScreen::Confirm => UiEvent::Quit,
+            AppScreen::Confirm => match key.code {
+                KeyCode::Char('c') => UiEvent::LaunchCli,
+                KeyCode::Char('d') => UiEvent::LaunchDesktop,
+                KeyCode::Char('q') | KeyCode::Esc => UiEvent::Quit,
+                _ => UiEvent::None,
+            },
         };
     }
     UiEvent::None
